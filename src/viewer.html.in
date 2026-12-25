@@ -1,0 +1,922 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Raft simulator · Trace viewer</title>
+<style>
+:root {
+  --paper: #f5f4ee;
+  --panel: #fffef9;
+  --ink: #202e31;
+  --muted: #566768;
+  --line: #ced4ca;
+  --teal: #00685c;
+  --blue: #376283;
+  --amber: #985817;
+  --red: #ad4038;
+  --mono: ui-monospace,SFMono-Regular,Consolas,monospace;
+  font-family: system-ui,sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,input,select {
+  font: inherit;
+}
+button,select {
+  cursor: pointer;
+}
+button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible {
+  outline: 3px solid #b75a2d;
+  outline-offset: 3px;
+}
+button:disabled,input:disabled {
+  cursor: default;
+  opacity: .45;
+}
+header {
+  background: #192e30;
+  color: #fcfcf4;
+}
+.bar,main {
+  max-width: 1480px;
+  margin: auto;
+  padding-inline: clamp(16px,4vw,64px);
+}
+.bar {
+  min-height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-size: 17px;
+  font-weight: 680;
+  letter-spacing: -.03em;
+}
+.mark {
+  width: 19px;
+  height: 17px;
+  display: inline-block;
+  background: linear-gradient(#a0dbc1,#a0dbc1) 0 100%/7px 7px,linear-gradient(#a0dbc1,#a0dbc1) 50% 0/7px 7px,linear-gradient(#a0dbc1,#a0dbc1) 100% 100%/7px 7px;
+  background-repeat: no-repeat;
+}
+.brand small {
+  color: #c2d1c9;
+  font-weight: 450;
+  font-size: 13px;
+  border-left: 1px solid #647775;
+  padding-left: 12px;
+  letter-spacing: 0;
+}
+#safety {
+  font: 12px var(--mono);
+  color: #c6f3d9;
+  border: 1px solid #58786c;
+  border-radius: 20px;
+  padding: 7px 11px;
+}
+.failed {
+  color: #ffbdae!important;
+  border-color: #b47465!important;
+}
+main {
+  padding-bottom: 44px;
+}
+.intro {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 22px;
+  margin: 30px 0 23px;
+  flex-wrap: wrap;
+}
+h1,h2,h3,p {
+  margin: 0;
+}
+h1 {
+  font-family: Georgia,serif;
+  font-weight: 500;
+  font-size: clamp(38px,5.3vw,72px);
+  letter-spacing: -.06em;
+  line-height: 1.03;
+}
+h2 {
+  font-size: 18px;
+  letter-spacing: -.035em;
+}
+#meta,.metrics span,.fine,.legend,.group-notes,.card dt,.empty {
+  font-size: 12px;
+  color: var(--muted);
+}
+#meta {
+  margin-top: 10px;
+  font-family: var(--mono);
+  line-height: 1.6;
+}
+.metrics {
+  display: flex;
+  gap: clamp(17px,3vw,48px);
+  padding-bottom: 2px;
+}
+.metrics b {
+  display: block;
+  font: 500 26px var(--mono);
+  letter-spacing: -.08em;
+}
+.metrics span {
+  display: block;
+  margin-top: 4px;
+}
+.playback,.panel,.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.playback {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 13px 17px;
+  margin-bottom: 16px;
+}
+.controls {
+  display: flex;
+  gap: 5px;
+}
+.controls button,select,.jump {
+  border: 1px solid var(--line);
+  color: var(--ink);
+  border-radius: 5px;
+  background: var(--panel);
+}
+.controls button {
+  min-height: 34px;
+  min-width: 34px;
+  padding: 0 8px;
+}
+.controls #play {
+  background: var(--teal);
+  color: white;
+  border-color: var(--teal);
+  min-width: 84px;
+}
+.tick-readout {
+  font: 13px var(--mono);
+  white-space: nowrap;
+}
+#scrub {
+  accent-color: var(--teal);
+  flex: 1 1 120px;
+  min-width: 60px;
+  cursor: pointer;
+}
+select {
+  font: 12px var(--mono);
+  height: 34px;
+  padding-inline: 5px;
+}
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0,1.35fr) minmax(0,1fr);
+  gap: 16px;
+}
+.panel {
+  overflow: hidden;
+}
+.panel-head,.state-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.panel-head {
+  padding: 17px 19px 12px;
+}
+.fine {
+  font-family: var(--mono);
+}
+canvas {
+  display: block;
+  width: 100%;
+}
+.group-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 8px 19px 13px;
+  font-family: var(--mono);
+  min-height: 37px;
+}
+.group-notes span,.jump {
+  background: #f0f3eb;
+  border-radius: 4px;
+  padding: 4px 7px;
+}
+.events {
+  height: 235px;
+  overflow: auto;
+  margin: 0;
+  padding: 0 18px 12px;
+  list-style: none;
+}
+.events li {
+  display: grid;
+  grid-template-columns: 78px minmax(0,1fr);
+  gap: 9px;
+  border-top: 1px solid #e2e6dc;
+  align-items: baseline;
+  padding: 7px 0;
+  font: 12px/1.45 var(--mono);
+  overflow-wrap: anywhere;
+}
+.events .event-label {
+  text-transform: uppercase;
+  font-size: 10px;
+  letter-spacing: .04em;
+  color: var(--muted);
+}
+.events .fault .event-label,.events .dropped .event-label {
+  color: var(--red);
+}
+.events .committed .event-label {
+  color: var(--teal);
+}
+.events .empty {
+  display: block;
+}
+.timeline {
+  margin-top: 16px;
+}
+.legend {
+  display: flex;
+  gap: 13px;
+  flex-wrap: wrap;
+}
+.legend span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.swatch {
+  width: 14px;
+  height: 3px;
+  background: var(--teal);
+}
+.vote {
+  background: var(--amber);
+}
+.drop {
+  background: var(--red);
+}
+#traffic {
+  cursor: crosshair;
+}
+.fault-jumps {
+  max-height: 96px;
+  overflow: auto;
+  padding: 4px 18px 13px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.fault-jumps:empty {
+  padding: 3px;
+}
+.jump {
+  font: 11px var(--mono);
+  color: #7d352b;
+  background: #fcf0e8;
+}
+.jump:hover,.jump[aria-current=true] {
+  background: #f3d5c7;
+}
+.state-head {
+  margin: 24px 0 10px;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,178px),1fr));
+  gap: 9px;
+}
+.card {
+  padding: 13px 14px;
+  min-width: 0;
+}
+.node-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.node-title h3 {
+  font: 600 18px var(--mono);
+}
+.badge {
+  font-size: 11px;
+  font-weight: 630;
+  border-radius: 4px;
+  background: #e6edf3;
+  color: var(--blue);
+  padding: 3px 6px;
+  text-transform: capitalize;
+}
+.leader {
+  color: var(--teal);
+  background: #deefe5;
+}
+.candidate {
+  color: var(--amber);
+  background: #faecd8;
+}
+.crashed {
+  color: #5e6362;
+  background: #e6e8e3;
+}
+.card dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin: 11px 0;
+}
+.card dd {
+  font: 14px var(--mono);
+  margin: 1px 0 0;
+}
+.kv {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  font: 11px/1.6 var(--mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.kv strong {
+  display: block;
+  color: var(--muted);
+  font-weight: 500;
+}
+.statusline {
+  font: 11px var(--mono);
+  color: var(--muted);
+  margin-top: 5px;
+}
+@media(max-width:780px) {
+  .overview {
+    grid-template-columns: 1fr;
+  }
+  .events {
+    height: 155px;
+  }
+  .intro {
+    margin-top: 20px;
+  }
+  .playback {
+    gap: 8px;
+  }
+  .panel-head {
+    flex-wrap: wrap;
+  }
+  .brand small {
+    display: none;
+  }
+  .metrics b {
+    font-size: 21px;
+  }
+}
+@media(max-width:460px) {
+  .tick-readout {
+    margin-left: auto;
+  }
+  .playback input {
+    order: 4;
+    flex-basis: 100%;
+  }
+  .metrics {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .bar {
+    min-height: 53px;
+  }
+  .panel-head {
+    padding: 13px;
+  }
+  .cards {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  .card {
+    padding: 10px;
+  }
+  .node-title {
+    flex-wrap: wrap;
+  }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand"><i class="mark" aria-hidden="true"></i>Raft simulator <small>Trace viewer</small></div>
+    <span id="safety" role="status">Awaiting tick</span>
+  </div>
+</header>
+<main>
+  <section class="intro">
+    <div>
+      <h1 id="scenario">Simulation</h1>
+      <p id="meta" data-seed="{{SEED}}"></p>
+    </div>
+    <div class="metrics" aria-label="Run totals">
+      <div><b id="sent">0</b><span>RPCs sent</span></div>
+      <div><b id="dropped">0</b><span>RPCs dropped</span></div>
+      <div><b id="commits">0</b><span>Client commits</span></div>
+    </div>
+  </section>
+
+  <section class="playback" aria-label="Playback controls">
+    <div class="controls">
+      <button id="prev" aria-label="Previous tick" title="Previous tick">&larr;</button>
+      <button id="play" aria-label="Play">Play</button>
+      <button id="next" aria-label="Next tick" title="Next tick">&rarr;</button>
+    </div>
+    <label for="scrub" class="tick-readout">Tick <output id="tick">–</output></label>
+    <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Simulation tick">
+    <select id="speed" aria-label="Playback speed">
+      <option value="600">0.5×</option>
+      <option value="300" selected>1×</option>
+      <option value="150">2×</option>
+      <option value="75">4×</option>
+    </select>
+  </section>
+
+  <div class="overview">
+    <section class="panel">
+      <div class="panel-head"><h2>Network topology</h2><span id="group-count" class="fine"></span></div>
+      <canvas id="topology" aria-label="Node connectivity at the selected tick" role="img"></canvas>
+      <div id="groups" class="group-notes"></div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>Tick events</h2><span id="event-count" class="fine"></span></div>
+      <ol id="events" class="events"></ol>
+    </section>
+  </div>
+
+  <section class="panel timeline">
+    <div class="panel-head">
+      <h2>Message timeline</h2>
+      <div class="legend">
+        <span><i class="swatch vote"></i>RequestVote</span>
+        <span><i class="swatch"></i>AppendEntries</span>
+        <span><i class="swatch drop"></i>Dropped</span>
+      </div>
+    </div>
+    <canvas id="traffic" role="img" aria-label="Message arrows by tick and node. Choose a tick with the scrubber above."></canvas>
+    <div id="faults" class="fault-jumps"></div>
+  </section>
+
+  <div class="state-head"><h2>Node state</h2><span id="alive" class="fine"></span></div>
+  <div id="cards" class="cards"></div>
+</main>
+<script id="trace" type="application/json"><!--TRACE_DATA--></script>
+<script>
+'use strict';
+
+const byId = id => document.getElementById(id);
+const trace = JSON.parse(byId('trace').textContent);
+const frames = trace.frames;
+const lastTick = frames.length - 1;
+const titles = {
+  normal: 'Normal operation',
+  'partition-heal': 'Partition & heal',
+  'flaky-network': 'Flaky network',
+  'leader-crash': 'Leader crash',
+  'split-vote': 'Split vote',
+};
+const colors = {
+  leader: '#00685c', candidate: '#985817', follower: '#376283',
+  crashed: '#686f6e', drop: '#ad4038',
+};
+const faultKinds = new Set(['partition', 'heal', 'link', 'crash', 'restart']);
+const faults = [];
+const packets = [];
+const inFlight = new Map();
+
+for (const frame of frames) {
+  for (const event of frame.events) {
+    if (faultKinds.has(event.kind)) faults.push({ tick: frame.tick, event });
+    if (event.kind !== 'rpc') continue;
+    if (event.stage === 'sent') {
+      const packet = {
+        start: event.sent_at, end: null, from: event.from, to: event.to,
+        type: event.rpc.type, stage: 'sent',
+      };
+      packets.push(packet);
+      inFlight.set(event.id, packet);
+    } else {
+      const packet = inFlight.get(event.id);
+      packet.end = frame.tick;
+      packet.stage = event.stage;
+      inFlight.delete(event.id);
+    }
+  }
+}
+
+const firstLeader = frames.findIndex(frame =>
+  frame.events.some(event => event.kind === 'role' && event.role === 'leader'));
+let selected = faults.length ? faults[0].tick : Math.max(0, firstLeader);
+let timer = null;
+let plot = null;
+
+function element(tag, className, text) {
+  const result = document.createElement(tag);
+  if (className) result.className = className;
+  if (text !== undefined) result.textContent = text;
+  return result;
+}
+
+function commandText(command) {
+  switch (command.op) {
+    case 'set': return 'set ' + JSON.stringify(command.key) + ' ' + JSON.stringify(command.value);
+    case 'delete': return 'delete ' + JSON.stringify(command.key);
+    case 'noop': return 'noop';
+  }
+}
+
+function faultLabel(event) {
+  switch (event.kind) {
+    case 'partition': return 'Partition ' + event.groups.map(g => '[' + g.join(',') + ']').join(' ');
+    case 'link': return 'n' + event.from + ' → n' + event.to + (event.blocked ? ' blocked' : ' open');
+    case 'heal': return 'Network healed';
+    case 'crash': return 'n' + event.node + ' crashed';
+    case 'restart': return 'n' + event.node + ' restarted';
+  }
+}
+
+function describe(event) {
+  if (faultKinds.has(event.kind)) return ['fault', faultLabel(event)];
+  switch (event.kind) {
+    case 'rpc': {
+      const rpc = event.rpc;
+      let detail = rpc.type + ' · T' + rpc.term;
+      if (rpc.type === 'AppendEntriesReq') {
+        detail += rpc.entries.length ? ' · ' + rpc.entries.length + ' entries' : ' · heartbeat';
+      }
+      if (rpc.type === 'AppendEntriesResp') {
+        detail += rpc.success ? ' · match ' + rpc.match_index : ' · conflict ' + rpc.conflict_index;
+      }
+      if (rpc.type === 'RequestVoteResp') detail += rpc.granted ? ' · granted' : ' · denied';
+      if (event.reason) detail += ' · ' + event.reason.replaceAll('_', ' ');
+      const route = '#' + event.id + ' n' + event.from + ' → n' + event.to;
+      return [event.stage, route + ' ' + detail];
+    }
+    case 'client': {
+      const result = event.accepted_index === null ? ' rejected' : ' accepted @' + event.accepted_index;
+      return ['client', 'n' + event.node + ' ' + commandText(event.command) + result];
+    }
+    case 'committed': return ['committed', '@' + event.index + ' ' + commandText(event.entry.command) + ' on n' + event.node];
+    case 'role': return ['role', 'n' + event.node + ' ' + event.role + ' · T' + event.term];
+    case 'election': return ['election', 'n' + event.node + ' starts term ' + event.term];
+  }
+}
+
+function nodeCard(node) {
+  const status = node.alive ? node.role : 'crashed';
+  const card = element('article', 'card');
+  const title = element('div', 'node-title');
+  title.append(element('h3', '', 'n' + node.id), element('span', 'badge ' + status, node.role));
+  card.append(title, element('p', 'statusline', node.alive ? 'Alive' : 'Crashed'));
+
+  const details = element('dl');
+  const fields = [
+    ['Term', node.term], ['Log length', node.log_len],
+    ['Commit', node.commit_index], ['Applied', node.last_applied],
+  ];
+  for (const [label, value] of fields) {
+    const field = element('div');
+    field.append(element('dt', '', label), element('dd', '', value));
+    details.append(field);
+  }
+  const kv = element('div', 'kv');
+  kv.append(element('strong', '', 'KV state'));
+  const pairs = Object.entries(node.kv);
+  const values = pairs.map(([key, value]) => key + ' = ' + JSON.stringify(value));
+  kv.append(document.createTextNode(values.length ? values.join('\n') : 'Empty'));
+  card.append(details, kv);
+  return card;
+}
+
+function eventRow(label, detail) {
+  const item = element('li', label);
+  item.append(element('span', 'event-label', label), element('span', '', detail));
+  return item;
+}
+
+function renderState(frame) {
+  byId('cards').replaceChildren(...frame.nodes.map(nodeCard));
+  byId('alive').textContent = frame.nodes.filter(n => n.alive).length + ' / ' + frame.nodes.length + ' alive';
+  byId('group-count').textContent = frame.groups.length === 1 ? '1 group' : frame.groups.length + ' partition groups';
+  const groups = byId('groups');
+  groups.replaceChildren();
+  frame.groups.forEach((group, i) => {
+    groups.append(element('span', '', 'G' + (i + 1) + ' · ' + group.map(id => 'n' + id).join(' ')));
+  });
+  for (const [from, to] of frame.blocked_links) {
+    groups.append(element('span', '', 'n' + from + ' → n' + to + ' blocked'));
+  }
+
+  const events = byId('events');
+  events.replaceChildren();
+  byId('event-count').textContent = frame.events.length + ' events';
+  if (!frame.safe) events.append(eventRow('fault', frame.violation.invariant + ' · ' + frame.violation.detail));
+  for (const event of frame.events) events.append(eventRow(...describe(event)));
+  if (!events.children.length) events.append(element('li', 'empty', 'No events at this tick.'));
+  events.scrollTop = 0;
+
+  const safety = byId('safety');
+  const checks = trace.invariants.length;
+  safety.textContent = frame.safe ? '✓ ' + checks + '/' + checks + ' invariants verified' : 'Failed · ' + frame.violation.invariant;
+  safety.classList.toggle('failed', !frame.safe);
+  safety.title = frame.safe ? trace.invariants.join('\n') : frame.violation.detail;
+}
+
+function surface(id, height) {
+  const canvas = byId(id);
+  const width = Math.max(1, canvas.clientWidth);
+  const ratio = window.devicePixelRatio || 1;
+  canvas.style.height = height + 'px';
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(ratio, ratio);
+  ctx.font = '11px ui-monospace, monospace';
+  ctx.textBaseline = 'middle';
+  return { ctx, width };
+}
+
+function line(ctx, x1, y1, x2, y2) {
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+}
+
+function arrow(ctx, x1, y1, x2, y2, color, dash, dropped) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.setLineDash(dash);
+  line(ctx, x1, y1, x2, y2);
+  ctx.setLineDash([]);
+  ctx.translate(x2, y2);
+  ctx.rotate(Math.atan2(y2 - y1, x2 - x1));
+  if (dropped) {
+    line(ctx, -4, -4, 4, 4);
+    line(ctx, 4, -4, -4, 4);
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-6, -3);
+    ctx.lineTo(-6, 3);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawNetwork(frame) {
+  const groups = frame.groups;
+  const columns = Math.max(1, Math.min(groups.length, Math.floor(byId('topology').clientWidth / 160)));
+  const rowHeight = Math.max(200, ...groups.map(group => group.length * 12));
+  const { ctx, width } = surface('topology', rowHeight * Math.ceil(groups.length / columns));
+  const positions = [];
+  const colWidth = width / columns;
+
+  groups.forEach((group, i) => {
+    const left = (i % columns) * colWidth;
+    const top = Math.floor(i / columns) * rowHeight;
+    ctx.fillStyle = i % 2 ? '#f5eee2' : '#edf2e9';
+    ctx.fillRect(left + 8, top + 3, colWidth - 16, rowHeight - 6);
+    ctx.fillStyle = '#566768';
+    ctx.textAlign = 'left';
+    ctx.fillText('G' + (i + 1), left + 17, top + 15);
+
+    group.forEach((id, k) => {
+      const angle = 2 * Math.PI * k / group.length - Math.PI / 2;
+      const rx = group.length > 1 ? Math.min(colWidth * 0.36, 180) : 0;
+      const ry = group.length > 1 ? rowHeight * 0.32 : 0;
+      positions[id] = {
+        x: left + colWidth / 2 + rx * Math.cos(angle),
+        y: top + rowHeight / 2 + ry * Math.sin(angle),
+      };
+    });
+    for (let a = 0; a < group.length; a++) {
+      for (let b = a + 1; b < group.length; b++) {
+        const from = group[a], to = group[b];
+        const down = !frame.nodes[from].alive || !frame.nodes[to].alive;
+        ctx.strokeStyle = down ? '#d3d6cc' : '#9bafa6';
+        ctx.setLineDash(down ? [3, 5] : []);
+        line(ctx, positions[from].x, positions[from].y, positions[to].x, positions[to].y);
+      }
+    }
+    ctx.setLineDash([]);
+  });
+
+  for (const [from, to] of frame.blocked_links) {
+    const start = positions[from], end = positions[to];
+    arrow(ctx, start.x, start.y, start.x + 0.68 * (end.x - start.x),
+      start.y + 0.68 * (end.y - start.y), colors.drop, [3, 3], true);
+  }
+  for (const node of frame.nodes) {
+    const { x, y } = positions[node.id];
+    const status = node.alive ? node.role : 'crashed';
+    const radius = node.role === 'leader' ? 17 : 14;
+    ctx.fillStyle = colors[status];
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, 2 * Math.PI);
+    ctx.fill();
+    if (node.role === 'leader') {
+      ctx.strokeStyle = colors.leader;
+      ctx.beginPath();
+      ctx.arc(x, y, radius + 3, 0, 2 * Math.PI);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'white';
+    ctx.textAlign = 'center';
+    ctx.fillText('n' + node.id, x, y);
+    ctx.fillStyle = '#263b3b';
+    ctx.fillText(status, x, y + radius + 10);
+  }
+}
+
+function drawTraffic(frame) {
+  const lane = 27;
+  const height = 48 + frame.nodes.length * lane;
+  const { ctx, width } = surface('traffic', height);
+  const span = Math.min(lastTick, Math.max(6, Math.min(22, Math.floor(width / 45))));
+  const start = Math.max(0, Math.min(lastTick - span, selected - Math.floor(span / 2)));
+  const end = start + span;
+  const left = 41, right = width - 19;
+  const x = tick => left + (tick - start) * (right - left) / Math.max(1, span);
+  const y = id => 31 + id * lane;
+  plot = { left, right, start, end };
+
+  for (let tick = start; tick <= end; tick++) {
+    ctx.strokeStyle = '#e8e9df';
+    line(ctx, x(tick), 20, x(tick), height - 17);
+    if ((tick - start) % 2 === 0 || tick === selected) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#566768';
+      ctx.fillText(tick, x(tick), height - 9);
+    }
+  }
+  for (const node of frame.nodes) {
+    ctx.strokeStyle = '#cbd4c9';
+    line(ctx, left, y(node.id), right, y(node.id));
+    ctx.fillStyle = '#243638';
+    ctx.textAlign = 'right';
+    ctx.fillText('n' + node.id, left - 9, y(node.id));
+  }
+  for (const fault of faults) {
+    if (fault.tick < start || fault.tick > end) continue;
+    ctx.fillStyle = '#f4d2c6';
+    ctx.fillRect(x(fault.tick) - 4, 19, 8, height - 36);
+    ctx.fillStyle = colors.drop;
+    ctx.textAlign = 'center';
+    ctx.fillText('◆', x(fault.tick), 10);
+  }
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left - 5, 18, right - left + 11, height - 32);
+  ctx.clip();
+  for (const packet of packets) {
+    if (packet.start > end) break;
+    if ((packet.end ?? packet.start) < start) continue;
+    const highlighted = packet.start === selected || packet.end === selected;
+    ctx.globalAlpha = highlighted ? 0.90 : 0.26;
+    ctx.lineWidth = highlighted ? 1.7 : 1;
+    const dropped = packet.stage === 'dropped';
+    const color = dropped ? colors.drop : packet.type.startsWith('RequestVote') ? colors.candidate : colors.leader;
+    if (packet.end === null) {
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.arc(x(packet.start), y(packet.from), 3, 0, 2 * Math.PI);
+      ctx.stroke();
+      continue;
+    }
+    const dash = dropped ? [4, 3] : packet.type.endsWith('Resp') ? [2, 2] : [];
+    const offset = packet.end === packet.start ? 3 : 0;
+    arrow(ctx, x(packet.start) - offset, y(packet.from), x(packet.end) + offset, y(packet.to), color, dash, dropped);
+  }
+  ctx.restore();
+  ctx.strokeStyle = '#1f3537';
+  ctx.setLineDash([2, 4]);
+  line(ctx, x(selected), 16, x(selected), height - 20);
+}
+
+function render() {
+  const frame = frames[selected];
+  byId('tick').textContent = selected + ' / ' + lastTick;
+  byId('scrub').value = selected;
+  byId('prev').disabled = selected === 0;
+  byId('next').disabled = selected === lastTick;
+  for (const button of byId('faults').children) {
+    button.setAttribute('aria-current', Number(button.dataset.tick) === selected);
+  }
+  renderState(frame);
+  drawNetwork(frame);
+  drawTraffic(frame);
+}
+
+function stop() {
+  clearInterval(timer);
+  timer = null;
+  byId('play').textContent = 'Play';
+  byId('play').setAttribute('aria-label', 'Play');
+}
+
+function seek(tick) {
+  stop();
+  selected = Math.max(0, Math.min(lastTick, tick));
+  render();
+}
+
+function play() {
+  if (timer !== null) {
+    stop();
+    return;
+  }
+  if (lastTick < 1) return;
+  if (selected === lastTick) {
+    selected = 0;
+    render();
+  }
+  byId('play').textContent = 'Pause';
+  byId('play').setAttribute('aria-label', 'Pause');
+  timer = setInterval(() => {
+    selected++;
+    render();
+    if (selected === lastTick) stop();
+  }, Number(byId('speed').value));
+}
+
+byId('play').onclick = play;
+byId('prev').onclick = () => seek(selected - 1);
+byId('next').onclick = () => seek(selected + 1);
+byId('scrub').oninput = event => seek(Number(event.target.value));
+byId('speed').onchange = () => {
+  if (timer !== null) {
+    stop();
+    play();
+  }
+};
+byId('traffic').onclick = event => {
+  if (!plot) return;
+  const local = event.clientX - byId('traffic').getBoundingClientRect().left;
+  const fraction = (local - plot.left) / (plot.right - plot.left);
+  seek(Math.round(plot.start + fraction * (plot.end - plot.start)));
+};
+
+const config = trace.config;
+byId('scenario').textContent = titles[trace.scenario] || trace.scenario;
+document.title = byId('scenario').textContent + ' · Raft simulator';
+byId('meta').textContent = [
+  config.nodes + ' nodes', 'seed ' + byId('meta').dataset.seed, trace.stats.ticks + ' ticks',
+  'latency ' + config.min_latency + '–' + config.max_latency,
+  'loss ' + Number((config.drop_rate * 100).toFixed(2)) + '%',
+].join(' · ');
+byId('sent').textContent = trace.stats.sent;
+byId('dropped').textContent = trace.stats.dropped;
+byId('commits').textContent = trace.stats.committed_commands;
+for (const { tick, event } of faults) {
+  const jump = element('button', 'jump', 't' + tick + ' · ' + faultLabel(event));
+  jump.dataset.tick = tick;
+  jump.onclick = () => seek(tick);
+  byId('faults').append(jump);
+}
+byId('scrub').max = Math.max(0, lastTick);
+if (lastTick < 1) {
+  for (const id of ['play', 'prev', 'next', 'scrub', 'speed']) byId(id).disabled = true;
+}
+if (lastTick < 0) {
+  byId('safety').textContent = 'No ticks recorded';
+  byId('events').append(element('li', 'empty', 'The run contains zero ticks.'));
+} else {
+  render();
+  window.addEventListener('resize', render);
+}
+</script>
+</body>
+</html>
